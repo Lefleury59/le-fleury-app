@@ -1,30 +1,68 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, ActivityIndicator } from 'react-native';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection } from 'firebase/firestore';
 import { db } from '@/firebaseConfig';
 
 export default function InfosScreen() {
+  const [horairesParc, setHorairesParc] = useState<string>('');
+  const [evenements, setEvenements] = useState<any[]>([]);
   const [infos, setInfos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, 'infos'),
-      (snapshot) => {
-        const list = snapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
-        setInfos(list);
+    let loadedCount = 0;
+    const markLoaded = () => {
+      loadedCount += 1;
+      if (loadedCount >= 3) {
         setLoading(false);
+      }
+    };
+
+    const unsubParametres = onSnapshot(
+      doc(db, 'parametres', 'general'),
+      (snap) => {
+        if (snap.exists()) {
+          setHorairesParc(snap.data().horairesParc || '');
+        }
+        markLoaded();
       },
-      (error) => {
-        console.error('Erreur chargement infos :', error);
-        setLoading(false);
+      (err) => {
+        console.error('Erreur chargement parametres/general :', err);
+        markLoaded();
       }
     );
 
-    return () => unsubscribe();
+    const unsubEvents = onSnapshot(
+      collection(db, 'evenements'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setEvenements(list);
+        markLoaded();
+      },
+      (err) => {
+        console.error('Erreur chargement evenements :', err);
+        markLoaded();
+      }
+    );
+
+    const unsubInfos = onSnapshot(
+      collection(db, 'infos'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setInfos(list);
+        markLoaded();
+      },
+      (err) => {
+        console.error('Erreur chargement infos :', err);
+        markLoaded();
+      }
+    );
+
+    return () => {
+      unsubParametres();
+      unsubEvents();
+      unsubInfos();
+    };
   }, []);
 
   if (loading) {
@@ -39,30 +77,47 @@ export default function InfosScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.headerTitle}>ℹ️ Informations Pratiques</Text>
 
-      {infos.length === 0 ? (
-        <>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>🕒 Horaires d&apos;ouverture</Text>
+      {/* Horaires d'ouverture globaux depuis parametres/general */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>🕒 Horaires d&apos;ouverture du parc</Text>
+        <Text style={styles.cardText}>
+          {horairesParc ? horairesParc : "Horaires non renseignés dans l'administration."}
+        </Text>
+      </View>
+
+      {/* Événements depuis la collection evenements */}
+      {evenements.length > 0 ? (
+        <View style={styles.block}>
+          <Text style={styles.sectionTitle}>📅 Événements</Text>
+          {evenements.map((ev) => (
+            <View key={ev.id} style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardTitle}>{ev.nom || ev.titre || 'Événement'}</Text>
+                {ev.zone ? <Text style={styles.zoneBadge}>{ev.zone}</Text> : null}
+              </View>
+              {ev.heure ? <Text style={styles.extraText}>🕒 {ev.heure}</Text> : null}
+              {ev.description ? <Text style={styles.cardText}>{ev.description}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* Autres informations éventuelles de la collection infos */}
+      {infos.map((item) => (
+        <View key={item.id} style={styles.card}>
+          <Text style={styles.cardTitle}>
+            {item.titre || item.title || item.nom || 'Information'}
+          </Text>
+          {item.contenu || item.description || item.texte ? (
             <Text style={styles.cardText}>
-              Aucune information trouvée dans la collection Firestore &quot;infos&quot;. Ajoutez vos documents depuis le panneau admin.
+              {item.contenu || item.description || item.texte}
             </Text>
-          </View>
-        </>
-      ) : (
-        infos.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <Text style={styles.cardTitle}>
-              {item.titre || item.title || item.nom || 'Information'}
-            </Text>
-            <Text style={styles.cardText}>
-              {item.contenu || item.description || item.texte || ''}
-            </Text>
-            {item.horaires ? (
-              <Text style={styles.extraText}>🕒 {item.horaires}</Text>
-            ) : null}
-          </View>
-        ))
-      )}
+          ) : null}
+          {item.horaires ? (
+            <Text style={styles.extraText}>🕒 {item.horaires}</Text>
+          ) : null}
+        </View>
+      ))}
     </ScrollView>
   );
 }
@@ -88,6 +143,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     textAlign: 'center',
   },
+  block: {
+    marginTop: 4,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1B4332',
+    marginBottom: 10,
+  },
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,
@@ -97,21 +161,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#eee',
   },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
   cardTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#2D6A4F',
-    marginBottom: 6,
+    marginBottom: 4,
+    flex: 1,
+  },
+  zoneBadge: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#2D6A4F',
+    backgroundColor: '#E9F5ED',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
   cardText: {
     fontSize: 14,
     color: '#444',
     lineHeight: 20,
+    marginTop: 4,
   },
   extraText: {
     fontSize: 13,
     color: '#2D6A4F',
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: 4,
   },
 });
