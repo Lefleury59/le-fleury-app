@@ -38,7 +38,7 @@ export default function HomeScreen() {
               <Text style={styles.cardTitle}>Mes Billets</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.card} onPress={() => router.push('/(tabs)/points')}>
+            <TouchableOpacity style={styles.card} onPress={() => router.push('/(tabs)/explore')}>
               <Text style={styles.cardEmoji}>🍔</Text>
               <Text style={styles.cardTitle}>Se restaurer</Text>
             </TouchableOpacity>

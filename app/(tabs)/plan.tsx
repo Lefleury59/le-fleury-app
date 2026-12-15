@@ -39,7 +39,7 @@ export default function PlanScreen() {
       <body>
         <div class="container">
           <!-- Si votre image est en ligne, mettez son URL directe. Si elle est locale dans les assets, l'URL ci-dessous pointe vers le fichier ou l'asset packagé -->
-          <img src="https://www.hebergeur-image.fr/uploads/20261109/d0ffd9940a75cc3b495c676d24fe3357764ea2a6.jpg" />
+          <img src="https://i.postimg.cc/gc6HSG7j/Plan-plie-2026-02-(1).png" />
         </div>
       </body>
     </html>
