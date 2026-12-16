@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, ActivityIndicator } from 'react-native';
 import { doc, onSnapshot, collection } from 'firebase/firestore';
-import { db } from '@/firebaseConfig';
+import { db } from '../../firebaseConfig';
 
 export default function InfosScreen() {
   const [horairesParc, setHorairesParc] = useState<string>('');
@@ -74,12 +74,15 @@ export default function InfosScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.headerTitle}>ℹ️ Informations Pratiques</Text>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>🕒 Horaires d&apos;ouverture du parc</Text>
-        <Text style={styles.cardText}>
+      {/* Bloc Horaires du parc bien mis en valeur */}
+      <View style={styles.horairesHighlightCard}>
+        <View style={styles.horairesBadgeRow}>
+          <Text style={styles.horairesBadge}>🕒 HORAIRES D&apos;OUVERTURE DU PARC</Text>
+        </View>
+        <Text style={styles.horairesMainValue}>
           {horairesParc ? horairesParc : "Horaires non renseignés dans l'administration."}
         </Text>
       </View>
@@ -120,11 +123,11 @@ export default function InfosScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1, backgroundColor: '#f4f6f8' },
+  contentContainer: {
     flexGrow: 1,
-    backgroundColor: '#f4f6f8',
     paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingTop: 46,
     paddingBottom: 30,
   },
   center: {
@@ -139,6 +142,35 @@ const styles = StyleSheet.create({
     color: '#1B4332',
     marginBottom: 16,
     textAlign: 'center',
+  },
+  horairesHighlightCard: {
+    backgroundColor: '#1B4332',
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 18,
+    elevation: 4,
+    borderWidth: 2,
+    borderColor: '#40916C',
+  },
+  horairesBadgeRow: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  horairesBadge: {
+    backgroundColor: '#D8F3DC',
+    color: '#1B4332',
+    fontSize: 12,
+    fontWeight: '800',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  horairesMainValue: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    lineHeight: 28,
   },
   block: {
     marginTop: 4,

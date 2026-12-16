@@ -18,6 +18,7 @@ export default function AttractionsScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedZone, setSelectedZone] = useState<string>('Toutes');
   const [selectedAttraction, setSelectedAttraction] = useState<any | null>(null);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -72,6 +73,13 @@ export default function AttractionsScreen() {
   const getAttractionName = (item: any) =>
     item?.nom || item?.name || item?.titre || `Attraction ${item?.id || ''}`;
 
+  const getAttractionImage = (item: any) =>
+    item?.image || item?.photo || item?.imageUrl || '';
+
+  const markImageBroken = (key: string) => {
+    setBrokenImages((prev) => ({ ...prev, [key]: true }));
+  };
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.headerTitle}>🎢 Attractions</Text>
@@ -106,6 +114,9 @@ export default function AttractionsScreen() {
               item.attente !== undefined && item.attente !== null
                 ? `${item.attente} min`
                 : item.tempsAttente || '';
+            const imgUri = getAttractionImage(item);
+            const cardKey = String(item.id);
+            const showImage = Boolean(imgUri) && !brokenImages[cardKey];
 
             return (
               <TouchableOpacity
@@ -114,31 +125,48 @@ export default function AttractionsScreen() {
                 style={styles.card}
                 onPress={() => setSelectedAttraction(item)}
               >
-                <View style={styles.cardTopRow}>
-                  <Text style={styles.zoneText}>📍 {item.zone || 'Parc'}</Text>
-                  <Text
-                    style={[
-                      styles.statusText,
-                      { color: isOpen ? '#2D6A4F' : '#DC2626' },
-                    ]}
-                  >
-                    {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
-                  </Text>
-                </View>
+                {showImage ? (
+                  <Image
+                    source={{ uri: imgUri }}
+                    style={styles.cardImage}
+                    resizeMode="cover"
+                    onError={() => markImageBroken(cardKey)}
+                  />
+                ) : (
+                  <View style={styles.cardImagePlaceholder}>
+                    <Text style={styles.cardImagePlaceholderText}>
+                      🎢 {getAttractionName(item)}
+                    </Text>
+                  </View>
+                )}
 
-                <Text style={styles.cardTitle}>{getAttractionName(item)}</Text>
+                <View style={styles.cardBody}>
+                  <View style={styles.cardTopRow}>
+                    <Text style={styles.zoneText}>📍 {item.zone || 'Parc'}</Text>
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: isOpen ? '#2D6A4F' : '#DC2626' },
+                      ]}
+                    >
+                      {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
+                    </Text>
+                  </View>
 
-                {item.description || item.desc || item.type ? (
-                  <Text style={styles.cardDesc}>
-                    {item.description || item.desc || item.type}
-                  </Text>
-                ) : null}
+                  <Text style={styles.cardTitle}>{getAttractionName(item)}</Text>
 
-                <View style={styles.cardBottomRow}>
-                  <Text style={styles.attenteText}>
-                    {attente ? `⏱️ Attente : ${attente}` : ''}
-                  </Text>
-                  <Text style={styles.voirPlusText}>Détails →</Text>
+                  {item.description || item.desc || item.type ? (
+                    <Text style={styles.cardDesc} numberOfLines={2}>
+                      {item.description || item.desc || item.type}
+                    </Text>
+                  ) : null}
+
+                  <View style={styles.cardBottomRow}>
+                    <Text style={styles.attenteText}>
+                      {attente ? `⏱️ Attente : ${attente}` : ''}
+                    </Text>
+                    <Text style={styles.voirPlusText}>Détails →</Text>
+                  </View>
                 </View>
               </TouchableOpacity>
             );
@@ -156,11 +184,16 @@ export default function AttractionsScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalBox}>
             <ScrollView showsVerticalScrollIndicator={false}>
-              {selectedAttraction?.image ? (
+              {selectedAttraction &&
+              getAttractionImage(selectedAttraction) &&
+              !brokenImages[`modal_${String(selectedAttraction.id)}`] ? (
                 <Image
-                  source={{ uri: selectedAttraction.image }}
+                  source={{ uri: getAttractionImage(selectedAttraction) }}
                   style={styles.modalImage}
                   resizeMode="cover"
+                  onError={() =>
+                    markImageBroken(`modal_${String(selectedAttraction.id)}`)
+                  }
                 />
               ) : (
                 <View style={styles.noPhotoBox}>
@@ -254,9 +287,33 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#fff',
     borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
+    marginBottom: 14,
     elevation: 2,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#eaeaea',
+  },
+  cardImage: {
+    width: '100%',
+    height: 165,
+    backgroundColor: '#E8F5E9',
+  },
+  cardImagePlaceholder: {
+    width: '100%',
+    height: 110,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  cardImagePlaceholderText: {
+    color: '#1B4332',
+    fontWeight: 'bold',
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  cardBody: {
+    padding: 16,
   },
   cardTopRow: {
     flexDirection: 'row',

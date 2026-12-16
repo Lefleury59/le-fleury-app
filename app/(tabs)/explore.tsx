@@ -90,7 +90,7 @@ export default function RestoScreen() {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.headerTitle}>🍔 Restauration & Boutiques</Text>
       <Text style={styles.subtitle}>Retrouvez tous vos points de vente dans le parc.</Text>
 
@@ -224,9 +224,10 @@ export default function RestoScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f8', padding: 16 },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332', marginTop: 10 },
-  subtitle: { fontSize: 13, color: '#666', marginBottom: 15 },
+  container: { flex: 1, backgroundColor: '#f4f6f8' },
+  contentContainer: { paddingHorizontal: 16, paddingTop: 46, paddingBottom: 24 },
+  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332' },
+  subtitle: { fontSize: 13, color: '#666', marginTop: 4, marginBottom: 15 },
   filtersContainer: { marginBottom: 15, flexDirection: 'row' },
   filterChip: {
     backgroundColor: '#E8F5E9',
