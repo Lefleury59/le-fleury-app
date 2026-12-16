@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -6,8 +6,7 @@ import {
   FlatList,
   ActivityIndicator,
   Image,
-  TouchableOpacity,
-  Modal,
+  Pressable,
   ScrollView,
 } from 'react-native';
 import { collection, onSnapshot } from 'firebase/firestore';
@@ -16,6 +15,7 @@ import { db } from '@/firebaseConfig';
 export default function ExploreScreen() {
   const [points, setPoints] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedZone, setSelectedZone] = useState<string>('Toutes');
   const [selectedPoint, setSelectedPoint] = useState<any | null>(null);
 
   useEffect(() => {
@@ -38,27 +38,56 @@ export default function ExploreScreen() {
     return () => unsubscribe();
   }, []);
 
+  const zones = useMemo(() => {
+    const baseZones = ['Toutes', 'Le Bayou', "Le monde d'Elios", 'Carotte'];
+    const dynamicZones = points
+      .map((item) => item.zone)
+      .filter((z): z is string => typeof z === 'string' && z.trim().length > 0);
+
+    const merged = [...baseZones];
+    for (const z of dynamicZones) {
+      if (!merged.some((existing) => existing.toLowerCase() === z.toLowerCase())) {
+        merged.push(z);
+      }
+    }
+    return merged;
+  }, [points]);
+
+  const filteredPoints = useMemo(() => {
+    if (selectedZone === 'Toutes') {
+      return points;
+    }
+    return points.filter(
+      (item) =>
+        typeof item.zone === 'string' &&
+        item.zone.toLowerCase().includes(selectedZone.toLowerCase())
+    );
+  }, [points, selectedZone]);
+
+  const getPointTitle = (item: any) =>
+    item?.nom || item?.titre || item?.name || `Point de vente (${item?.id || ''})`;
+
   const renderCarte = (item: any) => {
-    const carteData = item.carte || item.menu || item.plats;
+    const carteData = item?.carte || item?.menu || item?.plats;
 
     if (Array.isArray(carteData) && carteData.length > 0) {
       return carteData.map((plat: any, idx: number) => {
         if (typeof plat === 'string') {
           return (
-            <Text key={idx} style={styles.carteText}>
-              • {plat}
-            </Text>
+            <View key={idx} style={styles.carteRow}>
+              <Text style={styles.carteText}>• {plat}</Text>
+            </View>
           );
         }
         return (
           <View key={idx} style={styles.platRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.platNom}>{plat.nom || plat.name || 'Article'}</Text>
-              {plat.description ? (
+              <Text style={styles.platNom}>{plat?.nom || plat?.name || 'Article'}</Text>
+              {plat?.description ? (
                 <Text style={styles.platDesc}>{plat.description}</Text>
               ) : null}
             </View>
-            {plat.prix || plat.price ? (
+            {plat?.prix || plat?.price ? (
               <Text style={styles.platPrix}>{plat.prix || plat.price}</Text>
             ) : null}
           </View>
@@ -70,7 +99,7 @@ export default function ExploreScreen() {
       return <Text style={styles.carteText}>{carteData}</Text>;
     }
 
-    if (item.description || item.desc) {
+    if (item?.description || item?.desc) {
       return <Text style={styles.carteText}>{item.description || item.desc}</Text>;
     }
 
@@ -87,158 +116,351 @@ export default function ExploreScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.headerTitle}>🍔 Se restaurer & Boutiques</Text>
+      <Text style={styles.headerTitle}>🍔 Restauration & Boutiques</Text>
+      <Text style={styles.subTitle}>Retrouvez tous vos points de vente dans le parc.</Text>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterScroll}
+        contentContainerStyle={styles.filterRow}
+      >
+        {zones.map((zone) => {
+          const isActive = selectedZone === zone;
+          return (
+            <Pressable
+              key={zone}
+              onPress={() => setSelectedZone(zone)}
+              style={({ pressed }) => [
+                styles.filterChip,
+                isActive && styles.filterChipActive,
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
+                {zone}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       <FlatList
-        data={points}
+        data={filteredPoints}
         keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>Aucun point de vente trouvé dans Firestore.</Text>
+          <Text style={styles.emptyText}>Aucun point de vente trouvé pour cette sélection.</Text>
         }
         renderItem={({ item }) => {
           const isOpen = item.isOpen !== false;
-          const nomPoint = item.nom || item.titre || item.name || 'Point de vente';
+          const titre = getPointTitle(item);
+          const sousTitre =
+            item.description ||
+            item.desc ||
+            item.type ||
+            (item.lettrePlan ? `Zone plan ${item.lettrePlan}` : '');
 
           return (
-            <TouchableOpacity
-              style={styles.card}
-              activeOpacity={0.7}
-              onPress={() => {
-                console.log('Clic sur point de vente :', nomPoint);
-                setSelectedPoint(item);
-              }}
+            <Pressable
+              onPress={() => setSelectedPoint(item)}
+              style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
             >
               {item.image ? (
                 <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
               ) : null}
 
               <View style={styles.cardContent}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.title}>{nomPoint}</Text>
-                  <Text style={styles.voirCarte}>Voir photo & carte →</Text>
-                </View>
-
-                <View style={styles.statusRow}>
+                <View style={styles.topMetaRow}>
+                  {item.zone ? (
+                    <Text style={styles.zoneLabel}>📍 {item.zone.toUpperCase()}</Text>
+                  ) : (
+                    <View />
+                  )}
                   <Text
                     style={[
-                      styles.statusText,
+                      styles.statusBadgeText,
                       { color: isOpen ? '#2D6A4F' : '#DC2626' },
                     ]}
                   >
                     {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
                   </Text>
-                  {item.zone ? <Text style={styles.zone}>📍 {item.zone}</Text> : null}
                 </View>
 
-                {item.horaires ? (
-                  <Text style={styles.infoText}>🕒 {item.horaires}</Text>
-                ) : null}
+                <Text style={styles.title}>{titre}</Text>
+
+                {sousTitre ? <Text style={styles.desc}>{sousTitre}</Text> : null}
+
+                <View style={styles.bottomRow}>
+                  {item.horaires ? (
+                    <Text style={styles.horairesText}>🕒 {item.horaires}</Text>
+                  ) : (
+                    <View />
+                  )}
+                  <Text style={styles.voirCarte}>Voir photo & carte →</Text>
+                </View>
               </View>
-            </TouchableOpacity>
+            </Pressable>
           );
         }}
       />
 
-      <Modal
-        visible={selectedPoint !== null}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setSelectedPoint(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
+      {selectedPoint !== null ? (
+        <View style={styles.detailOverlay}>
+          <View style={styles.detailBox}>
             <ScrollView showsVerticalScrollIndicator={false}>
-              {selectedPoint?.image ? (
+              {selectedPoint.image ? (
                 <Image
                   source={{ uri: selectedPoint.image }}
-                  style={styles.modalImage}
+                  style={styles.detailImage}
                   resizeMode="cover"
                 />
               ) : (
                 <View style={styles.noPhoto}>
-                  <Text style={styles.noPhotoText}>Pas de photo disponible</Text>
+                  <Text style={styles.noPhotoText}>🍽️ {getPointTitle(selectedPoint)}</Text>
                 </View>
               )}
 
-              <View style={styles.modalContent}>
-                <Text style={styles.modalTitle}>
-                  {selectedPoint?.nom || selectedPoint?.titre || selectedPoint?.name || 'Point de vente'}
-                </Text>
+              <View style={styles.detailContent}>
+                <Text style={styles.detailTitle}>{getPointTitle(selectedPoint)}</Text>
 
-                {selectedPoint?.zone ? (
-                  <Text style={styles.modalMeta}>📍 {selectedPoint.zone}</Text>
-                ) : null}
-                {selectedPoint?.horaires ? (
-                  <Text style={styles.modalMeta}>🕒 {selectedPoint.horaires}</Text>
+                <View style={styles.detailMetaRow}>
+                  <Text
+                    style={[
+                      styles.detailMeta,
+                      { color: selectedPoint.isOpen !== false ? '#2D6A4F' : '#DC2626' },
+                    ]}
+                  >
+                    {selectedPoint.isOpen !== false ? '🟢 Ouvert' : '🔴 Fermé'}
+                  </Text>
+                  {selectedPoint.zone ? (
+                    <Text style={styles.detailMeta}>📍 {selectedPoint.zone}</Text>
+                  ) : null}
+                  {selectedPoint.horaires ? (
+                    <Text style={styles.detailMeta}>🕒 {selectedPoint.horaires}</Text>
+                  ) : null}
+                </View>
+
+                {selectedPoint.type || selectedPoint.lettrePlan ? (
+                  <Text style={styles.detailSubMeta}>
+                    {[
+                      selectedPoint.type,
+                      selectedPoint.lettrePlan ? `Plan : ${selectedPoint.lettrePlan}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </Text>
                 ) : null}
 
-                <Text style={styles.carteTitre}>📋 Carte</Text>
-                {selectedPoint ? renderCarte(selectedPoint) : null}
+                <Text style={styles.carteHeading}>📋 La Carte</Text>
+                {renderCarte(selectedPoint)}
               </View>
             </ScrollView>
 
-            <TouchableOpacity
-              style={styles.closeBtn}
+            <Pressable
               onPress={() => setSelectedPoint(null)}
+              style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.85 }]}
             >
               <Text style={styles.closeBtnText}>Fermer</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
-      </Modal>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f8', padding: 16 },
+  container: { flex: 1, backgroundColor: '#f4f6f8', paddingTop: 12 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f4f6f8' },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332', marginBottom: 15, textAlign: 'center' },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1B4332',
+    paddingHorizontal: 16,
+  },
+  subTitle: {
+    fontSize: 13,
+    color: '#555',
+    paddingHorizontal: 16,
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  filterScroll: {
+    maxHeight: 46,
+    marginBottom: 12,
+  },
+  filterRow: {
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#E9F5ED',
+  },
+  filterChipActive: {
+    backgroundColor: '#1B4332',
+  },
+  filterChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1B4332',
+  },
+  filterChipTextActive: {
+    color: '#fff',
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+  },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 12,
-    marginBottom: 16,
+    borderRadius: 14,
+    marginBottom: 14,
     overflow: 'hidden',
-    elevation: 3,
+    elevation: 2,
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: '#eaeaea',
   },
-  image: { width: '100%', height: 140 },
-  cardContent: { padding: 14 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 },
-  title: { fontSize: 18, fontWeight: 'bold', color: '#2D6A4F', flex: 1 },
-  voirCarte: { fontSize: 12, fontWeight: 'bold', color: '#1B4332' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
-  statusText: { fontSize: 12, fontWeight: 'bold' },
-  zone: { fontSize: 12, color: '#666', fontWeight: '600' },
-  infoText: { fontSize: 12, color: '#444' },
-  emptyText: { textAlign: 'center', color: '#888', marginTop: 40 },
-
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+  cardPressed: {
+    opacity: 0.8,
+  },
+  image: {
+    width: '100%',
+    height: 150,
+  },
+  cardContent: {
+    padding: 16,
+  },
+  topMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  zoneLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#2D6A4F',
+    letterSpacing: 0.5,
+  },
+  statusBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  title: {
+    fontSize: 19,
+    fontWeight: 'bold',
+    color: '#111827',
+    marginBottom: 4,
+  },
+  desc: {
+    fontSize: 14,
+    color: '#555',
+    lineHeight: 20,
+    marginBottom: 10,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  horairesText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#444',
+  },
+  voirCarte: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#1B4332',
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: '#888',
+    marginTop: 40,
+  },
+  detailOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 999,
+    elevation: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     justifyContent: 'center',
     padding: 16,
   },
-  modalBox: {
+  detailBox: {
     backgroundColor: '#fff',
     borderRadius: 16,
     overflow: 'hidden',
     maxHeight: '88%',
   },
-  modalImage: { width: '100%', height: 220 },
+  detailImage: {
+    width: '100%',
+    height: 220,
+  },
   noPhoto: {
     height: 120,
     backgroundColor: '#E9F5ED',
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 16,
   },
-  noPhotoText: { color: '#1B4332', fontWeight: 'bold' },
-  modalContent: { padding: 18 },
-  modalTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332', marginBottom: 8 },
-  modalMeta: { fontSize: 13, color: '#555', marginBottom: 4, fontWeight: '600' },
-  carteTitre: { fontSize: 17, fontWeight: 'bold', color: '#2D6A4F', marginTop: 14, marginBottom: 8 },
-  carteText: { fontSize: 14, color: '#444', lineHeight: 20, marginBottom: 6 },
+  noPhotoText: {
+    color: '#1B4332',
+    fontWeight: 'bold',
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  detailContent: {
+    padding: 18,
+  },
+  detailTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1B4332',
+    marginBottom: 8,
+  },
+  detailMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 6,
+  },
+  detailMeta: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#444',
+  },
+  detailSubMeta: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 6,
+  },
+  carteHeading: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#2D6A4F',
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  carteRow: {
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  carteText: {
+    fontSize: 14,
+    color: '#333',
+    lineHeight: 20,
+  },
   platRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -246,9 +468,30 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
-  platNom: { fontSize: 14, fontWeight: 'bold', color: '#222' },
-  platDesc: { fontSize: 12, color: '#666', marginTop: 2 },
-  platPrix: { fontSize: 14, fontWeight: 'bold', color: '#2D6A4F', marginLeft: 10 },
-  closeBtn: { backgroundColor: '#2D6A4F', padding: 14, alignItems: 'center' },
-  closeBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
+  platNom: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#222',
+  },
+  platDesc: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 2,
+  },
+  platPrix: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#2D6A4F',
+    marginLeft: 10,
+  },
+  closeBtn: {
+    backgroundColor: '#2D6A4F',
+    padding: 14,
+    alignItems: 'center',
+  },
+  closeBtnText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 15,
+  },
 });
