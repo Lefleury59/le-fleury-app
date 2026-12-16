@@ -1,147 +1,311 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, FlatList, ActivityIndicator, Image, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  TouchableOpacity,
+  Modal,
+  Image,
+  ActivityIndicator,
+} from 'react-native';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '@/firebaseConfig';
+import { db } from '../../firebaseConfig';
+import { ATTRACTIONS } from '../../constants/fleuryData';
 
 export default function AttractionsScreen() {
-  const [attractions, setAttractions] = useState<any[]>([]);
-  const [filteredAttractions, setFilteredAttractions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedFilter, setSelectedFilter] = useState('Tous');
-
-  const categories = ['Tous', 'Sensation', 'Famille', 'Enfant'];
+  const [attractions, setAttractions] = useState<any[]>(ATTRACTIONS || []);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [selectedZone, setSelectedZone] = useState<string>('Toutes');
+  const [selectedAttraction, setSelectedAttraction] = useState<any | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'attractions'), (snapshot) => {
-      const list = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      setAttractions(list);
-      setFilteredAttractions(list);
-      setLoading(false);
-    }, (error) => {
-      console.error("Erreur chargement attractions :", error);
-      setLoading(false);
-    });
+    const unsubscribe = onSnapshot(
+      collection(db, 'attractions'),
+      (snapshot) => {
+        if (!snapshot.empty) {
+          const list = snapshot.docs.map((doc) => ({
+            id: doc.id,
+            ...doc.data(),
+          }));
+          setAttractions(list);
+        }
+        setLoading(false);
+      },
+      (error) => {
+        console.error('Erreur chargement attractions :', error);
+        setLoading(false);
+      }
+    );
 
     return () => unsubscribe();
   }, []);
 
-  const handleFilter = (category: string) => {
-    setSelectedFilter(category);
-    if (category === 'Tous') {
-      setFilteredAttractions(attractions);
-    } else {
-      const filtered = attractions.filter(item => 
-        (item.zone && item.zone.toLowerCase().includes(category.toLowerCase())) ||
-        (item.type && item.type.toLowerCase().includes(category.toLowerCase()))
-      );
-      setFilteredAttractions(filtered);
-    }
-  };
+  const zones = useMemo(() => {
+    const baseZones = ['Toutes', 'Le Bayou', "Le monde d'Elios", 'Carotte Ville'];
+    const dynamicZones = attractions
+      .map((item) => item.zone)
+      .filter((z): z is string => typeof z === 'string' && z.trim().length > 0);
 
-  if (loading) {
-    return <View style={styles.center}><ActivityIndicator size="large" color="#2D6A4F" /></View>;
-  }
+    const merged = [...baseZones];
+    for (const z of dynamicZones) {
+      if (!merged.some((existing) => existing.toLowerCase() === z.toLowerCase())) {
+        merged.push(z);
+      }
+    }
+    return merged;
+  }, [attractions]);
+
+  const filteredAttractions = useMemo(() => {
+    if (selectedZone === 'Toutes') {
+      return attractions;
+    }
+    return attractions.filter((item) => {
+      const z = (item.zone || '').toLowerCase();
+      if (selectedZone === 'Carotte Ville') {
+        return z.includes('carotte');
+      }
+      return z === selectedZone.toLowerCase() || z.includes(selectedZone.toLowerCase());
+    });
+  }, [attractions, selectedZone]);
+
+  const getAttractionName = (item: any) =>
+    item?.nom || item?.name || item?.titre || `Attraction ${item?.id || ''}`;
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.headerTitle}>🎢 Attractions du Parc</Text>
-      
-      {/* Filtres par catégorie */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterContainer}>
-        {categories.map((cat) => (
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+      <Text style={styles.headerTitle}>🎢 Attractions</Text>
+      <Text style={styles.subtitle}>Découvrez les expériences et temps d&apos;attente du parc.</Text>
+
+      {/* Filtres par zone */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filtersContainer}
+      >
+        {zones.map((zone) => (
           <TouchableOpacity
-            key={cat}
-            style={[styles.filterButton, selectedFilter === cat && styles.activeFilterButton]}
-            onPress={() => handleFilter(cat)}
+            key={zone}
+            style={[styles.filterChip, selectedZone === zone && styles.filterChipActive]}
+            onPress={() => setSelectedZone(zone)}
           >
-            <Text style={[styles.filterText, selectedFilter === cat && styles.activeFilterText]}>{cat}</Text>
+            <Text style={[styles.filterText, selectedZone === zone && styles.filterTextActive]}>
+              {zone}
+            </Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
-      {filteredAttractions.length === 0 ? (
-        <Text style={styles.emptyText}>Aucune attraction trouvée pour cette catégorie.</Text>
+      {loading && attractions.length === 0 ? (
+        <ActivityIndicator size="large" color="#2D6A4F" style={{ marginTop: 30 }} />
       ) : (
-        <FlatList
-          data={filteredAttractions}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => {
-            const isOpen = item.isOpen !== false;
+        <View style={{ marginBottom: 30 }}>
+          {filteredAttractions.map((item) => {
+            const isOpen = item.isOpen !== false && item.statut !== 'Fermé';
+            const attente =
+              item.attente !== undefined && item.attente !== null
+                ? `${item.attente} min`
+                : item.tempsAttente || '';
 
             return (
-              <View style={styles.card}>
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
+              <TouchableOpacity
+                key={item.id}
+                activeOpacity={0.75}
+                style={styles.card}
+                onPress={() => setSelectedAttraction(item)}
+              >
+                <View style={styles.cardTopRow}>
+                  <Text style={styles.zoneText}>📍 {item.zone || 'Parc'}</Text>
+                  <Text
+                    style={[
+                      styles.statusText,
+                      { color: isOpen ? '#2D6A4F' : '#DC2626' },
+                    ]}
+                  >
+                    {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
+                  </Text>
+                </View>
+
+                <Text style={styles.cardTitle}>{getAttractionName(item)}</Text>
+
+                {item.description || item.desc || item.type ? (
+                  <Text style={styles.cardDesc}>
+                    {item.description || item.desc || item.type}
+                  </Text>
                 ) : null}
 
-                <View style={styles.cardContent}>
-                  <View style={styles.titleRow}>
-                    <Text style={styles.title}>{item.nom || item.name || 'Attraction'}</Text>
-                    {item.numeroPlan ? <Text style={styles.planBadge}>N° {item.numeroPlan}</Text> : null}
-                  </View>
-
-                  <View style={styles.statusRow}>
-                    <View style={[styles.statusBadge, { backgroundColor: isOpen ? '#E9F5ED' : '#FEE2E2' }]}>
-                      <Text style={[styles.statusText, { color: isOpen ? '#2D6A4F' : '#DC2626' }]}>
-                        {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
-                      </Text>
-                    </View>
-                    {item.zone ? <Text style={styles.zone}>📍 {item.zone}</Text> : null}
-                  </View>
-
-                  <Text style={styles.desc}>{item.description || item.desc || ''}</Text>
-
-                  {/* Section des restrictions et de la taille */}
-                  {(item.restrictions || item.tailleMin || item.taille) ? (
-                    <View style={styles.restrictionBox}>
-                      <Text style={styles.restrictionText}>
-                        ⚠️ {item.restrictions || `Taille requise : ${item.tailleMin || item.taille}`}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {/* Horaires et Temps d'attente */}
-                  <View style={styles.infoRow}>
-                    {item.horaires ? <Text style={styles.infoText}>🕒 {item.horaires}</Text> : null}
-                    {item.attente ? <Text style={styles.waitTime}>⏱️ {item.attente}</Text> : null}
-                  </View>
+                <View style={styles.cardBottomRow}>
+                  <Text style={styles.attenteText}>
+                    {attente ? `⏱️ Attente : ${attente}` : ''}
+                  </Text>
+                  <Text style={styles.voirPlusText}>Détails →</Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
-          }}
-        />
+          })}
+        </View>
       )}
-    </View>
+
+      {/* Fenêtre détaillée au clic */}
+      <Modal
+        visible={selectedAttraction !== null}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setSelectedAttraction(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {selectedAttraction?.image ? (
+                <Image
+                  source={{ uri: selectedAttraction.image }}
+                  style={styles.modalImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.noPhotoBox}>
+                  <Text style={styles.noPhotoText}>
+                    🎢 {selectedAttraction ? getAttractionName(selectedAttraction) : ''}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.modalBody}>
+                <Text style={styles.modalTitle}>
+                  {selectedAttraction ? getAttractionName(selectedAttraction) : ''}
+                </Text>
+
+                {selectedAttraction?.zone ? (
+                  <Text style={styles.modalInfo}>📍 Zone : {selectedAttraction.zone}</Text>
+                ) : null}
+                <Text
+                  style={[
+                    styles.modalInfo,
+                    {
+                      color:
+                        selectedAttraction?.isOpen !== false &&
+                        selectedAttraction?.statut !== 'Fermé'
+                          ? '#2D6A4F'
+                          : '#DC2626',
+                    },
+                  ]}
+                >
+                  {selectedAttraction?.isOpen !== false &&
+                  selectedAttraction?.statut !== 'Fermé'
+                    ? '🟢 Ouvert'
+                    : '🔴 Fermé'}
+                </Text>
+                {selectedAttraction?.attente !== undefined ||
+                selectedAttraction?.tempsAttente ? (
+                  <Text style={styles.modalInfo}>
+                    ⏱️ Temps d&apos;attente :{' '}
+                    {selectedAttraction?.attente !== undefined
+                      ? `${selectedAttraction.attente} min`
+                      : selectedAttraction?.tempsAttente}
+                  </Text>
+                ) : null}
+                {selectedAttraction?.tailleMin ? (
+                  <Text style={styles.modalInfo}>
+                    📏 Taille minimum : {selectedAttraction.tailleMin}
+                  </Text>
+                ) : null}
+                {selectedAttraction?.lettrePlan ? (
+                  <Text style={styles.modalInfo}>
+                    🗺️ Repère plan : {selectedAttraction.lettrePlan}
+                  </Text>
+                ) : null}
+                {selectedAttraction?.description || selectedAttraction?.desc ? (
+                  <Text style={styles.modalDesc}>
+                    {selectedAttraction?.description || selectedAttraction?.desc}
+                  </Text>
+                ) : null}
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setSelectedAttraction(null)}
+            >
+              <Text style={styles.closeButtonText}>Fermer</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f6f8', padding: 16 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332', marginBottom: 10, textAlign: 'center' },
-  filterContainer: { maxHeight: 50, marginBottom: 15, flexGrow: 0 },
-  filterButton: { paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#fff', borderRadius: 20, marginRight: 8, borderWidth: 1, borderColor: '#ddd', height: 36, justifyContent: 'center' },
-  activeFilterButton: { backgroundColor: '#2D6A4F', borderColor: '#2D6A4F' },
-  filterText: { fontSize: 13, color: '#555', fontWeight: '600' },
-  activeFilterText: { color: '#fff' },
-  card: { backgroundColor: '#fff', borderRadius: 12, marginBottom: 16, overflow: 'hidden', elevation: 3, borderWidth: 1, borderColor: '#eee' },
-  image: { width: '100%', height: 150 },
-  cardContent: { padding: 14 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: `4` },
-  title: { fontSize: 18, fontWeight: 'bold', color: '#2D6A4F', flex: 1 },
-  planBadge: { backgroundColor: '#E9F5ED', color: '#2D6A4F', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, fontSize: 12, fontWeight: 'bold' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 10 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusText: { fontSize: 11, fontWeight: 'bold' },
-  zone: { fontSize: 12, color: '#666', fontWeight: '600' },
-  desc: { fontSize: 13, color: '#555', marginBottom: 8 },
-  restrictionBox: { backgroundColor: '#FFFBEB', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, marginBottom: 8, borderWidth: 1, borderColor: '#FEF3C7' },
-  restrictionText: { fontSize: 12, color: '#B45309', fontWeight: '600' },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#f0f0f0', paddingTop: 8 },
-  infoText: { fontSize: 12, color: '#444' },
-  waitTime: { fontSize: 12, fontWeight: 'bold', color: '#D97706' },
-  emptyText: { textAlign: 'center', color: '#888', marginTop: 40 }
+  container: { flex: 1, backgroundColor: '#f4f6f8' },
+  contentContainer: { paddingHorizontal: 16, paddingTop: 46, paddingBottom: 24 },
+  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332' },
+  subtitle: { fontSize: 13, color: '#666', marginTop: 4, marginBottom: 15 },
+  filtersContainer: { marginBottom: 15, flexDirection: 'row' },
+  filterChip: {
+    backgroundColor: '#E8F5E9',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginRight: 8,
+  },
+  filterChipActive: { backgroundColor: '#2D6A4F' },
+  filterText: { color: '#2D6A4F', fontWeight: 'bold', fontSize: 13 },
+  filterTextActive: { color: '#fff' },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    elevation: 2,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  zoneText: {
+    fontSize: 11,
+    color: '#2D6A4F',
+    fontWeight: 'bold',
+    textTransform: 'uppercase',
+  },
+  statusText: { fontSize: 12, fontWeight: 'bold' },
+  cardTitle: { fontSize: 18, fontWeight: 'bold', color: '#111', marginTop: 4 },
+  cardDesc: { fontSize: 13, color: '#555', marginTop: 4, lineHeight: 19 },
+  cardBottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  attenteText: { fontSize: 12, color: '#2D6A4F', fontWeight: '700' },
+  voirPlusText: { fontSize: 12, color: '#1B4332', fontWeight: 'bold' },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalBox: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    overflow: 'hidden',
+    maxHeight: '88%',
+  },
+  modalImage: { width: '100%', height: 220 },
+  noPhotoBox: {
+    height: 120,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  noPhotoText: { fontSize: 16, fontWeight: 'bold', color: '#1B4332' },
+  modalBody: { padding: 18 },
+  modalTitle: { fontSize: 22, fontWeight: 'bold', color: '#1B4332', marginBottom: 10 },
+  modalInfo: { fontSize: 14, color: '#333', fontWeight: '600', marginBottom: 6 },
+  modalDesc: { fontSize: 14, color: '#444', lineHeight: 21, marginTop: 8 },
+  closeButton: { backgroundColor: '#2D6A4F', padding: 14, alignItems: 'center' },
+  closeButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
 });
