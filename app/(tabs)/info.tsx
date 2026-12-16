@@ -77,7 +77,6 @@ export default function InfosScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.headerTitle}>ℹ️ Informations Pratiques</Text>
 
-      {/* Horaires d'ouverture globaux depuis parametres/general */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>🕒 Horaires d&apos;ouverture du parc</Text>
         <Text style={styles.cardText}>
@@ -85,7 +84,6 @@ export default function InfosScreen() {
         </Text>
       </View>
 
-      {/* Événements depuis la collection evenements */}
       {evenements.length > 0 ? (
         <View style={styles.block}>
           <Text style={styles.sectionTitle}>📅 Événements</Text>
@@ -102,7 +100,6 @@ export default function InfosScreen() {
         </View>
       ) : null}
 
-      {/* Autres informations éventuelles de la collection infos */}
       {infos.map((item) => (
         <View key={item.id} style={styles.card}>
           <Text style={styles.cardTitle}>
