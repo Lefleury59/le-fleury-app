@@ -324,4 +324,6 @@ const styles = StyleSheet.create({
   closeButtonText: {
     color: '#fff',
     fontWeight: 'bold',
-    fontSize
+    fontSize: 15,
+  },
+});
