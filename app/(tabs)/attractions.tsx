@@ -77,19 +77,29 @@ export default function AttractionsScreen() {
     item?.image || item?.photo || item?.imageUrl || '';
 
   const getTailleAcces = (item: any) => {
-    const raw =
-      item?.tailleAcces ??
-      item?.taille_acces ??
-      item?.tailleMin ??
-      item?.taille_min ??
-      item?.tailleMinimum ??
-      item?.hauteurMin ??
-      item?.taille ??
-      '';
-    if (raw === '' || raw === null || raw === undefined) return '';
-    const str = String(raw).trim();
-    if (!str) return '';
-    return /^\d+$/.test(str) ? `${str} cm` : str;
+    if (!item || typeof item !== 'object') return '';
+
+    const candidates = [
+      item.restrictions,
+      item.tailleAcces,
+      item.taille_acces,
+      item.tailleMin,
+      item.taille_min,
+      item.tailleMinimum,
+      item.hauteurMin,
+      item.taille,
+      item.acces,
+      item.restriction,
+    ];
+
+    for (const val of candidates) {
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        const str = String(val).trim();
+        return /^\d+$/.test(str) ? `${str} cm` : str;
+      }
+    }
+
+    return '';
   };
 
   const getNumeroPlan = (item: any) => {
@@ -100,7 +110,6 @@ export default function AttractionsScreen() {
       item?.lettre_plan ??
       item?.repere ??
       item?.plan ??
-      item?.numero ??
       '';
     if (raw === '' || raw === null || raw === undefined) return '';
     return String(raw).trim();
@@ -123,7 +132,7 @@ export default function AttractionsScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.headerTitle}>🎢 Attractions</Text>
       <Text style={styles.subtitle}>
-        Découvrez les expériences, tailles d&apos;accès et repères sur le plan.
+        Découvrez les attractions, tailles d&apos;accès et repères sur le plan.
       </Text>
 
       {/* Filtres par zone */}
@@ -195,26 +204,32 @@ export default function AttractionsScreen() {
 
                   <Text style={styles.cardTitle}>{getAttractionName(item)}</Text>
 
+                  {item.type ? <Text style={styles.typeText}>🏷️ {item.type}</Text> : null}
+
                   {(numPlan || taille) ? (
                     <View style={styles.specsRow}>
                       {numPlan ? (
                         <Text style={styles.specBadge}>🗺️ N° plan : {numPlan}</Text>
                       ) : null}
                       {taille ? (
-                        <Text style={styles.specBadge}>📏 Taille : {taille}</Text>
+                        <Text style={styles.specBadge}>📏 {taille}</Text>
                       ) : null}
                     </View>
                   ) : null}
 
-                  {item.description || item.desc || item.type ? (
+                  {item.description || item.desc ? (
                     <Text style={styles.cardDesc} numberOfLines={2}>
-                      {item.description || item.desc || item.type}
+                      {item.description || item.desc}
                     </Text>
                   ) : null}
 
                   <View style={styles.cardBottomRow}>
                     <Text style={styles.attenteText}>
-                      {attente ? `⏱️ Attente : ${attente}` : ''}
+                      {attente
+                        ? `⏱️ Attente : ${attente}`
+                        : item.horaires
+                        ? `🕒 ${item.horaires}`
+                        : ''}
                     </Text>
                     <Text style={styles.voirPlusText}>Détails →</Text>
                   </View>
@@ -279,6 +294,9 @@ export default function AttractionsScreen() {
                     ? '🟢 Ouvert'
                     : '🔴 Fermé'}
                 </Text>
+                {selectedAttraction?.type ? (
+                  <Text style={styles.modalInfo}>🏷️ Type : {selectedAttraction.type}</Text>
+                ) : null}
                 {selectedAttraction && getNumeroPlan(selectedAttraction) ? (
                   <Text style={styles.modalInfo}>
                     🗺️ Numéro sur le plan : {getNumeroPlan(selectedAttraction)}
@@ -286,7 +304,7 @@ export default function AttractionsScreen() {
                 ) : null}
                 {selectedAttraction && getTailleAcces(selectedAttraction) ? (
                   <Text style={styles.modalInfo}>
-                    📏 Taille d&apos;accès : {getTailleAcces(selectedAttraction)}
+                    📏 Taille / restrictions : {getTailleAcces(selectedAttraction)}
                   </Text>
                 ) : null}
                 {selectedAttraction && getAttente(selectedAttraction) ? (
@@ -380,6 +398,7 @@ const styles = StyleSheet.create({
   },
   statusText: { fontSize: 12, fontWeight: 'bold' },
   cardTitle: { fontSize: 18, fontWeight: 'bold', color: '#111', marginTop: 4 },
+  typeText: { fontSize: 13, color: '#555', marginTop: 3, fontWeight: '600' },
   specsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -392,7 +411,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 8,
     overflow: 'hidden',
   },
