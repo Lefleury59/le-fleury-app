@@ -76,6 +76,45 @@ export default function AttractionsScreen() {
   const getAttractionImage = (item: any) =>
     item?.image || item?.photo || item?.imageUrl || '';
 
+  const getTailleAcces = (item: any) => {
+    const raw =
+      item?.tailleAcces ??
+      item?.taille_acces ??
+      item?.tailleMin ??
+      item?.taille_min ??
+      item?.tailleMinimum ??
+      item?.hauteurMin ??
+      item?.taille ??
+      '';
+    if (raw === '' || raw === null || raw === undefined) return '';
+    const str = String(raw).trim();
+    if (!str) return '';
+    return /^\d+$/.test(str) ? `${str} cm` : str;
+  };
+
+  const getNumeroPlan = (item: any) => {
+    const raw =
+      item?.numeroPlan ??
+      item?.numero_plan ??
+      item?.lettrePlan ??
+      item?.lettre_plan ??
+      item?.repere ??
+      item?.plan ??
+      item?.numero ??
+      '';
+    if (raw === '' || raw === null || raw === undefined) return '';
+    return String(raw).trim();
+  };
+
+  const getAttente = (item: any) => {
+    if (item?.attente !== undefined && item?.attente !== null && item?.attente !== '') {
+      const str = String(item.attente).trim();
+      return /^\d+$/.test(str) ? `${str} min` : str;
+    }
+    if (item?.tempsAttente) return String(item.tempsAttente).trim();
+    return '';
+  };
+
   const markImageBroken = (key: string) => {
     setBrokenImages((prev) => ({ ...prev, [key]: true }));
   };
@@ -83,7 +122,9 @@ export default function AttractionsScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.headerTitle}>🎢 Attractions</Text>
-      <Text style={styles.subtitle}>Découvrez les expériences et temps d&apos;attente du parc.</Text>
+      <Text style={styles.subtitle}>
+        Découvrez les expériences, tailles d&apos;accès et repères sur le plan.
+      </Text>
 
       {/* Filtres par zone */}
       <ScrollView
@@ -110,10 +151,9 @@ export default function AttractionsScreen() {
         <View style={{ marginBottom: 30 }}>
           {filteredAttractions.map((item) => {
             const isOpen = item.isOpen !== false && item.statut !== 'Fermé';
-            const attente =
-              item.attente !== undefined && item.attente !== null
-                ? `${item.attente} min`
-                : item.tempsAttente || '';
+            const attente = getAttente(item);
+            const taille = getTailleAcces(item);
+            const numPlan = getNumeroPlan(item);
             const imgUri = getAttractionImage(item);
             const cardKey = String(item.id);
             const showImage = Boolean(imgUri) && !brokenImages[cardKey];
@@ -154,6 +194,17 @@ export default function AttractionsScreen() {
                   </View>
 
                   <Text style={styles.cardTitle}>{getAttractionName(item)}</Text>
+
+                  {(numPlan || taille) ? (
+                    <View style={styles.specsRow}>
+                      {numPlan ? (
+                        <Text style={styles.specBadge}>🗺️ N° plan : {numPlan}</Text>
+                      ) : null}
+                      {taille ? (
+                        <Text style={styles.specBadge}>📏 Taille : {taille}</Text>
+                      ) : null}
+                    </View>
+                  ) : null}
 
                   {item.description || item.desc || item.type ? (
                     <Text style={styles.cardDesc} numberOfLines={2}>
@@ -228,23 +279,24 @@ export default function AttractionsScreen() {
                     ? '🟢 Ouvert'
                     : '🔴 Fermé'}
                 </Text>
-                {selectedAttraction?.attente !== undefined ||
-                selectedAttraction?.tempsAttente ? (
+                {selectedAttraction && getNumeroPlan(selectedAttraction) ? (
                   <Text style={styles.modalInfo}>
-                    ⏱️ Temps d&apos;attente :{' '}
-                    {selectedAttraction?.attente !== undefined
-                      ? `${selectedAttraction.attente} min`
-                      : selectedAttraction?.tempsAttente}
+                    🗺️ Numéro sur le plan : {getNumeroPlan(selectedAttraction)}
                   </Text>
                 ) : null}
-                {selectedAttraction?.tailleMin ? (
+                {selectedAttraction && getTailleAcces(selectedAttraction) ? (
                   <Text style={styles.modalInfo}>
-                    📏 Taille minimum : {selectedAttraction.tailleMin}
+                    📏 Taille d&apos;accès : {getTailleAcces(selectedAttraction)}
                   </Text>
                 ) : null}
-                {selectedAttraction?.lettrePlan ? (
+                {selectedAttraction && getAttente(selectedAttraction) ? (
                   <Text style={styles.modalInfo}>
-                    🗺️ Repère plan : {selectedAttraction.lettrePlan}
+                    ⏱️ Temps d&apos;attente : {getAttente(selectedAttraction)}
+                  </Text>
+                ) : null}
+                {selectedAttraction?.horaires ? (
+                  <Text style={styles.modalInfo}>
+                    🕒 Horaires : {selectedAttraction.horaires}
                   </Text>
                 ) : null}
                 {selectedAttraction?.description || selectedAttraction?.desc ? (
@@ -328,7 +380,23 @@ const styles = StyleSheet.create({
   },
   statusText: { fontSize: 12, fontWeight: 'bold' },
   cardTitle: { fontSize: 18, fontWeight: 'bold', color: '#111', marginTop: 4 },
-  cardDesc: { fontSize: 13, color: '#555', marginTop: 4, lineHeight: 19 },
+  specsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  specBadge: {
+    backgroundColor: '#E8F5E9',
+    color: '#1B4332',
+    fontSize: 12,
+    fontWeight: '700',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  cardDesc: { fontSize: 13, color: '#555', marginTop: 8, lineHeight: 19 },
   cardBottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
