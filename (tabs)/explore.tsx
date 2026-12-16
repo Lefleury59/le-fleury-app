@@ -6,7 +6,8 @@ import {
   FlatList,
   ActivityIndicator,
   Image,
-  Pressable,
+  TouchableOpacity,
+  Modal,
   ScrollView,
 } from 'react-native';
 import { collection, onSnapshot } from 'firebase/firestore';
@@ -67,6 +68,12 @@ export default function ExploreScreen() {
   const getPointTitle = (item: any) =>
     item?.nom || item?.titre || item?.name || `Point de vente (${item?.id || ''})`;
 
+  const getPointSubtitle = (item: any) =>
+    item?.description ||
+    item?.desc ||
+    item?.type ||
+    (item?.lettrePlan ? `Zone plan ${item.lettrePlan}` : '');
+
   const renderCarte = (item: any) => {
     const carteData = item?.carte || item?.menu || item?.plats;
 
@@ -99,10 +106,6 @@ export default function ExploreScreen() {
       return <Text style={styles.carteText}>{carteData}</Text>;
     }
 
-    if (item?.description || item?.desc) {
-      return <Text style={styles.carteText}>{item.description || item.desc}</Text>;
-    }
-
     return <Text style={styles.carteText}>Aucune carte renseignée pour ce point de vente.</Text>;
   };
 
@@ -128,19 +131,16 @@ export default function ExploreScreen() {
         {zones.map((zone) => {
           const isActive = selectedZone === zone;
           return (
-            <Pressable
+            <TouchableOpacity
               key={zone}
+              activeOpacity={0.8}
               onPress={() => setSelectedZone(zone)}
-              style={({ pressed }) => [
-                styles.filterChip,
-                isActive && styles.filterChipActive,
-                pressed && { opacity: 0.8 },
-              ]}
+              style={[styles.filterChip, isActive && styles.filterChipActive]}
             >
               <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
                 {zone}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           );
         })}
       </ScrollView>
@@ -155,117 +155,124 @@ export default function ExploreScreen() {
         renderItem={({ item }) => {
           const isOpen = item.isOpen !== false;
           const titre = getPointTitle(item);
-          const sousTitre =
-            item.description ||
-            item.desc ||
-            item.type ||
-            (item.lettrePlan ? `Zone plan ${item.lettrePlan}` : '');
+          const sousTitre = getPointSubtitle(item);
 
           return (
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.75}
               onPress={() => setSelectedPoint(item)}
-              style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+              style={styles.card}
             >
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
-              ) : null}
-
-              <View style={styles.cardContent}>
-                <View style={styles.topMetaRow}>
-                  {item.zone ? (
-                    <Text style={styles.zoneLabel}>📍 {item.zone.toUpperCase()}</Text>
-                  ) : (
-                    <View />
-                  )}
-                  <Text
-                    style={[
-                      styles.statusBadgeText,
-                      { color: isOpen ? '#2D6A4F' : '#DC2626' },
-                    ]}
-                  >
-                    {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
-                  </Text>
-                </View>
-
-                <Text style={styles.title}>{titre}</Text>
-
-                {sousTitre ? <Text style={styles.desc}>{sousTitre}</Text> : null}
-
-                <View style={styles.bottomRow}>
-                  {item.horaires ? (
-                    <Text style={styles.horairesText}>🕒 {item.horaires}</Text>
-                  ) : (
-                    <View />
-                  )}
-                  <Text style={styles.voirCarte}>Voir photo & carte →</Text>
-                </View>
+              <View style={styles.topMetaRow}>
+                {item.zone ? (
+                  <Text style={styles.zoneLabel}>📍 {item.zone.toUpperCase()}</Text>
+                ) : (
+                  <View />
+                )}
+                <Text
+                  style={[
+                    styles.statusBadgeText,
+                    { color: isOpen ? '#2D6A4F' : '#DC2626' },
+                  ]}
+                >
+                  {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
+                </Text>
               </View>
-            </Pressable>
+
+              <Text style={styles.title}>{titre}</Text>
+
+              {sousTitre ? <Text style={styles.desc}>{sousTitre}</Text> : null}
+
+              <View style={styles.bottomRow}>
+                {item.horaires ? (
+                  <Text style={styles.horairesText}>🕒 {item.horaires}</Text>
+                ) : (
+                  <View />
+                )}
+                <Text style={styles.voirCarte}>Photo & infos →</Text>
+              </View>
+            </TouchableOpacity>
           );
         }}
       />
 
-      {selectedPoint !== null ? (
-        <View style={styles.detailOverlay}>
-          <View style={styles.detailBox}>
+      <Modal
+        visible={selectedPoint !== null}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setSelectedPoint(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
             <ScrollView showsVerticalScrollIndicator={false}>
-              {selectedPoint.image ? (
+              {selectedPoint?.image ? (
                 <Image
                   source={{ uri: selectedPoint.image }}
-                  style={styles.detailImage}
+                  style={styles.modalImage}
                   resizeMode="cover"
                 />
               ) : (
                 <View style={styles.noPhoto}>
-                  <Text style={styles.noPhotoText}>🍽️ {getPointTitle(selectedPoint)}</Text>
+                  <Text style={styles.noPhotoText}>
+                    🍽️ {selectedPoint ? getPointTitle(selectedPoint) : ''}
+                  </Text>
                 </View>
               )}
 
-              <View style={styles.detailContent}>
-                <Text style={styles.detailTitle}>{getPointTitle(selectedPoint)}</Text>
+              <View style={styles.modalContent}>
+                <Text style={styles.modalTitle}>
+                  {selectedPoint ? getPointTitle(selectedPoint) : ''}
+                </Text>
 
                 <View style={styles.detailMetaRow}>
                   <Text
                     style={[
                       styles.detailMeta,
-                      { color: selectedPoint.isOpen !== false ? '#2D6A4F' : '#DC2626' },
+                      { color: selectedPoint?.isOpen !== false ? '#2D6A4F' : '#DC2626' },
                     ]}
                   >
-                    {selectedPoint.isOpen !== false ? '🟢 Ouvert' : '🔴 Fermé'}
+                    {selectedPoint?.isOpen !== false ? '🟢 Ouvert' : '🔴 Fermé'}
                   </Text>
-                  {selectedPoint.zone ? (
+                  {selectedPoint?.zone ? (
                     <Text style={styles.detailMeta}>📍 {selectedPoint.zone}</Text>
                   ) : null}
-                  {selectedPoint.horaires ? (
+                  {selectedPoint?.horaires ? (
                     <Text style={styles.detailMeta}>🕒 {selectedPoint.horaires}</Text>
                   ) : null}
                 </View>
 
-                {selectedPoint.type || selectedPoint.lettrePlan ? (
+                {selectedPoint?.type || selectedPoint?.lettrePlan ? (
                   <Text style={styles.detailSubMeta}>
                     {[
-                      selectedPoint.type,
-                      selectedPoint.lettrePlan ? `Plan : ${selectedPoint.lettrePlan}` : null,
+                      selectedPoint?.type,
+                      selectedPoint?.lettrePlan ? `Plan : ${selectedPoint.lettrePlan}` : null,
                     ]
                       .filter(Boolean)
                       .join(' • ')}
                   </Text>
                 ) : null}
 
+                {selectedPoint?.description || selectedPoint?.desc ? (
+                  <Text style={styles.modalDescription}>
+                    {selectedPoint?.description || selectedPoint?.desc}
+                  </Text>
+                ) : null}
+
                 <Text style={styles.carteHeading}>📋 La Carte</Text>
-                {renderCarte(selectedPoint)}
+                {selectedPoint ? renderCarte(selectedPoint) : null}
               </View>
             </ScrollView>
 
-            <Pressable
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={() => setSelectedPoint(null)}
-              style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.85 }]}
+              style={styles.closeBtn}
             >
               <Text style={styles.closeBtnText}>Fermer</Text>
-            </Pressable>
+            </TouchableOpacity>
           </View>
         </View>
-      ) : null}
+      </Modal>
     </View>
   );
 }
@@ -319,21 +326,11 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#fff',
     borderRadius: 14,
+    padding: 16,
     marginBottom: 14,
-    overflow: 'hidden',
     elevation: 2,
     borderWidth: 1,
     borderColor: '#eaeaea',
-  },
-  cardPressed: {
-    opacity: 0.8,
-  },
-  image: {
-    width: '100%',
-    height: 150,
-  },
-  cardContent: {
-    padding: 16,
   },
   topMetaRow: {
     flexDirection: 'row',
@@ -384,25 +381,20 @@ const styles = StyleSheet.create({
     color: '#888',
     marginTop: 40,
   },
-  detailOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 999,
-    elevation: 20,
+  modalBackdrop: {
+    flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
     justifyContent: 'center',
     padding: 16,
   },
-  detailBox: {
+  modalCard: {
     backgroundColor: '#fff',
     borderRadius: 16,
     overflow: 'hidden',
     maxHeight: '88%',
+    elevation: 8,
   },
-  detailImage: {
+  modalImage: {
     width: '100%',
     height: 220,
   },
@@ -419,10 +411,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     textAlign: 'center',
   },
-  detailContent: {
+  modalContent: {
     padding: 18,
   },
-  detailTitle: {
+  modalTitle: {
     fontSize: 22,
     fontWeight: 'bold',
     color: '#1B4332',
@@ -442,13 +434,19 @@ const styles = StyleSheet.create({
   detailSubMeta: {
     fontSize: 12,
     color: '#666',
-    marginBottom: 6,
+    marginBottom: 8,
+  },
+  modalDescription: {
+    fontSize: 14,
+    color: '#444',
+    lineHeight: 20,
+    marginBottom: 8,
   },
   carteHeading: {
     fontSize: 17,
     fontWeight: 'bold',
     color: '#2D6A4F',
-    marginTop: 12,
+    marginTop: 10,
     marginBottom: 8,
   },
   carteRow: {
