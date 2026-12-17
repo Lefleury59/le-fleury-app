@@ -9,25 +9,49 @@ import {
   Image,
   ActivityIndicator,
 } from 'react-native';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebaseConfig';
 import { ATTRACTIONS } from '../../constants/fleuryData';
+import {
+  getTodayDateKey,
+  isParcOuvertMaintenant,
+  JourCalendrier,
+} from '../../utils/calendrierParc'; // adaptez le chemin selon votre projet
+
+type StatutAttractionUI = {
+  ouverte: boolean;
+  enMaintenance: boolean;
+  label: string;
+  color: string;
+  raison: string;
+};
 
 export default function AttractionsScreen() {
   const [attractions, setAttractions] = useState<any[]>(ATTRACTIONS || []);
+  const [jourCalendrier, setJourCalendrier] = useState<JourCalendrier | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedZone, setSelectedZone] = useState<string>('Toutes');
   const [selectedAttraction, setSelectedAttraction] = useState<any | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
+  // Rafraîchit l'heure courante toutes les minutes pour l'ouverture/fermeture automatique
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Écoute temps réel des attractions dans Firestore
   useEffect(() => {
     const unsubscribe = onSnapshot(
       collection(db, 'attractions'),
       (snapshot) => {
         if (!snapshot.empty) {
-          const list = snapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
+          const list = snapshot.docs.map((d) => ({
+            id: d.id,
+            ...d.data(),
           }));
           setAttractions(list);
         }
@@ -41,6 +65,83 @@ export default function AttractionsScreen() {
 
     return () => unsubscribe();
   }, []);
+
+  // Écoute temps réel du document calendrier_ouverture/{YYYY-MM-DD} du jour
+  useEffect(() => {
+    const todayKey = getTodayDateKey(now);
+    const unsubscribe = onSnapshot(
+      doc(db, 'calendrier_ouverture', todayKey),
+      (snap) => {
+        if (!snap.exists()) {
+          setJourCalendrier(null);
+          return;
+        }
+        const data = snap.data();
+        setJourCalendrier({
+          date: data.date ?? todayKey,
+          ouvert: Boolean(data.ouvert),
+          horaires: data.horaires ?? '',
+          note: data.note ?? '',
+        });
+      },
+      (error) => {
+        console.error('Erreur chargement calendrier du jour :', error);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [now]);
+
+  const isEnMaintenance = (item: any): boolean => {
+    if (!item || typeof item !== 'object') return false;
+    if (item.enMaintenance === true || item.maintenance === true) return true;
+    const statutStr = String(item.statut || '').toLowerCase();
+    return statutStr.includes('maintenance');
+  };
+
+  const getStatutAttraction = (item: any): StatutAttractionUI => {
+    // 1. Priorité absolue : maintenance manuelle
+    if (isEnMaintenance(item)) {
+      return {
+        ouverte: false,
+        enMaintenance: true,
+        label: '🛠️ En maintenance',
+        color: '#D97706',
+        raison: 'Attraction temporairement en maintenance',
+      };
+    }
+
+    // 2. Calcul automatique selon le calendrier du jour et l'heure
+    const etatParc = isParcOuvertMaintenant(jourCalendrier, now);
+    if (!etatParc.ouvert) {
+      return {
+        ouverte: false,
+        enMaintenance: false,
+        label: '🔴 Fermé',
+        color: '#DC2626',
+        raison: etatParc.raison,
+      };
+    }
+
+    // Respecte aussi une fermeture explicite de l'attraction lorsque le parc est ouvert
+    if (item?.isOpen === false || item?.statut === 'Fermé') {
+      return {
+        ouverte: false,
+        enMaintenance: false,
+        label: '🔴 Fermé',
+        color: '#DC2626',
+        raison: 'Attraction fermée',
+      };
+    }
+
+    return {
+      ouverte: true,
+      enMaintenance: false,
+      label: '🟢 Ouvert',
+      color: '#2D6A4F',
+      raison: etatParc.raison,
+    };
+  };
 
   const zones = useMemo(() => {
     const baseZones = ['Toutes', 'Le Bayou', "Le monde d'Elios", 'Carotte Ville'];
@@ -128,6 +229,10 @@ export default function AttractionsScreen() {
     setBrokenImages((prev) => ({ ...prev, [key]: true }));
   };
 
+  const selectedStatut = selectedAttraction
+    ? getStatutAttraction(selectedAttraction)
+    : null;
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <Text style={styles.headerTitle}>🎢 Attractions</Text>
@@ -159,7 +264,7 @@ export default function AttractionsScreen() {
       ) : (
         <View style={{ marginBottom: 30 }}>
           {filteredAttractions.map((item) => {
-            const isOpen = item.isOpen !== false && item.statut !== 'Fermé';
+            const statut = getStatutAttraction(item);
             const attente = getAttente(item);
             const taille = getTailleAcces(item);
             const numPlan = getNumeroPlan(item);
@@ -192,13 +297,8 @@ export default function AttractionsScreen() {
                 <View style={styles.cardBody}>
                   <View style={styles.cardTopRow}>
                     <Text style={styles.zoneText}>📍 {item.zone || 'Parc'}</Text>
-                    <Text
-                      style={[
-                        styles.statusText,
-                        { color: isOpen ? '#2D6A4F' : '#DC2626' },
-                      ]}
-                    >
-                      {isOpen ? '🟢 Ouvert' : '🔴 Fermé'}
+                    <Text style={[styles.statusText, { color: statut.color }]}>
+                      {statut.label}
                     </Text>
                   </View>
 
@@ -225,11 +325,13 @@ export default function AttractionsScreen() {
 
                   <View style={styles.cardBottomRow}>
                     <Text style={styles.attenteText}>
-                      {attente
+                      {statut.ouverte && attente
                         ? `⏱️ Attente : ${attente}`
+                        : jourCalendrier?.ouvert && jourCalendrier.horaires
+                        ? `🕒 ${jourCalendrier.horaires}`
                         : item.horaires
                         ? `🕒 ${item.horaires}`
-                        : ''}
+                        : statut.raison}
                     </Text>
                     <Text style={styles.voirPlusText}>Détails →</Text>
                   </View>
@@ -277,23 +379,11 @@ export default function AttractionsScreen() {
                 {selectedAttraction?.zone ? (
                   <Text style={styles.modalInfo}>📍 Zone : {selectedAttraction.zone}</Text>
                 ) : null}
-                <Text
-                  style={[
-                    styles.modalInfo,
-                    {
-                      color:
-                        selectedAttraction?.isOpen !== false &&
-                        selectedAttraction?.statut !== 'Fermé'
-                          ? '#2D6A4F'
-                          : '#DC2626',
-                    },
-                  ]}
-                >
-                  {selectedAttraction?.isOpen !== false &&
-                  selectedAttraction?.statut !== 'Fermé'
-                    ? '🟢 Ouvert'
-                    : '🔴 Fermé'}
-                </Text>
+                {selectedStatut ? (
+                  <Text style={[styles.modalInfo, { color: selectedStatut.color }]}>
+                    {selectedStatut.label} — {selectedStatut.raison}
+                  </Text>
+                ) : null}
                 {selectedAttraction?.type ? (
                   <Text style={styles.modalInfo}>🏷️ Type : {selectedAttraction.type}</Text>
                 ) : null}
@@ -312,9 +402,13 @@ export default function AttractionsScreen() {
                     ⏱️ Temps d&apos;attente : {getAttente(selectedAttraction)}
                   </Text>
                 ) : null}
-                {selectedAttraction?.horaires ? (
+                {(jourCalendrier?.ouvert && jourCalendrier.horaires) ||
+                selectedAttraction?.horaires ? (
                   <Text style={styles.modalInfo}>
-                    🕒 Horaires : {selectedAttraction.horaires}
+                    🕒 Horaires :{' '}
+                    {jourCalendrier?.ouvert && jourCalendrier.horaires
+                      ? jourCalendrier.horaires
+                      : selectedAttraction?.horaires}
                   </Text>
                 ) : null}
                 {selectedAttraction?.description || selectedAttraction?.desc ? (
