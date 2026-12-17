@@ -12,21 +12,53 @@ import {
   fetchJourCalendrier,
   isParcOuvertMaintenant,
   JourCalendrier,
-} from '../utils/calendrierParc'; // adaptez le chemin selon l'emplacement de calendrierParc.ts
+} from '../utils/calendrierParc';
+
+type JourCalendrierEtendu = JourCalendrier & {
+  source?: string;
+  isDefault?: boolean;
+  exists?: boolean;
+};
+
+function isJourValideOuvert(jour: JourCalendrierEtendu | null): boolean {
+  if (!jour) return false;
+  if (jour.isDefault === true || jour.exists === false) return false;
+  if (jour.source === 'default' || jour.source === 'fallback') return false;
+  return jour.ouvert === true;
+}
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [jour, setJour] = useState<JourCalendrier | null>(null);
+  const [jour, setJour] = useState<JourCalendrierEtendu | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
 
   useEffect(() => {
     let mounted = true;
     fetchJourCalendrier()
       .then((data) => {
-        if (mounted) setJour(data);
+        if (!mounted) return;
+        const raw = data as JourCalendrierEtendu | null;
+        if (!raw || !isJourValideOuvert(raw)) {
+          setJour({
+            date: raw?.date ?? '',
+            ouvert: false,
+            horaires: '',
+            note: '',
+          });
+        } else {
+          setJour(raw);
+        }
       })
       .catch((err) => {
         console.error('Erreur chargement statut du parc :', err);
+        if (mounted) {
+          setJour({
+            date: '',
+            ouvert: false,
+            horaires: '',
+            note: '',
+          });
+        }
       })
       .finally(() => {
         if (mounted) setLoadingStatus(false);
@@ -37,21 +69,23 @@ export default function HomeScreen() {
     };
   }, []);
 
-  const estOuvertJour = Boolean(jour?.ouvert);
-  const etatActuel = isParcOuvertMaintenant(jour);
+  const estOuvertJour = isJourValideOuvert(jour);
+  const etatActuel = estOuvertJour
+    ? isParcOuvertMaintenant(jour)
+    : { ouvert: false, raison: 'Parc fermé ce jour' };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.emoji}>🎢</Text>
       <Text style={styles.title}>Bienvenue sur Le Fleury</Text>
-      <Text style={styles.subtitle}>Votre guide interactif du parc d'attractions</Text>
+      <Text style={styles.subtitle}>Votre guide interactif du parc d&apos;attractions</Text>
 
       {/* Bannière dynamique d'ouverture du parc */}
       <View style={styles.statusWrapper}>
         {loadingStatus ? (
           <View style={[styles.statusCard, styles.neutralCard]}>
             <ActivityIndicator size="small" color="#2D6A4F" />
-            <Text style={styles.neutralText}>Vérification de l'ouverture du parc...</Text>
+            <Text style={styles.neutralText}>Vérification de l&apos;ouverture du parc...</Text>
           </View>
         ) : (
           <View
@@ -72,7 +106,9 @@ export default function HomeScreen() {
               <Text style={styles.statusNote}>✨ {jour.note}</Text>
             ) : null}
 
-            <Text style={styles.statusDetail}>{etatActuel.raison}</Text>
+            <Text style={styles.statusDetail}>
+              {estOuvertJour ? etatActuel.raison : 'Parc fermé ce jour'}
+            </Text>
           </View>
         )}
       </View>
