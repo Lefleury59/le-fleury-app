@@ -1,5 +1,5 @@
 import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/firestore';
-import { db } from '../firebase'; // adaptez le chemin vers votre config Firebase client
+import { db } from '../firebaseConfig'; // adaptez le chemin vers votre config Firebase client
 
 export interface JourCalendrier {
   date: string;     // "YYYY-MM-DD"
